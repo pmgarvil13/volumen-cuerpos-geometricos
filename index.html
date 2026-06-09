@@ -1,0 +1,738 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Explorador de Volumen 3D - Prisma Rectangular</title>
+    <!-- Tailwind CSS para el diseño responsivo y moderno -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- Fuente Inter para legibilidad premium -->
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800&display=swap" rel="stylesheet">
+    <!-- FontAwesome para iconos pedagógicos e intuitivos -->
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+    <!-- Biblioteca Three.js para renderizado en 3D -->
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+    <!-- OrbitControls para permitir rotación, zoom y paneo interactivos -->
+    <script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/controls/OrbitControls.js"></script>
+    <style>
+        body {
+            font-family: 'Inter', sans-serif;
+            user-select: none;
+        }
+        /* Personalización de los controles deslizantes para que se vean modernos */
+        input[type="range"]::-webkit-slider-thumb {
+            -webkit-appearance: none;
+            appearance: none;
+            width: 18px;
+            height: 18px;
+            border-radius: 50%;
+            background: #3b82f6;
+            cursor: pointer;
+            transition: transform 0.1s ease;
+        }
+        input[type="range"]::-webkit-slider-thumb:hover {
+            transform: scale(1.2);
+        }
+        /* Evitar que el canvas 3D tape los menús desplegables */
+        #canvas-container canvas {
+            display: block;
+            border-radius: 0.75rem;
+        }
+    </style>
+</head>
+<body class="bg-slate-900 text-slate-100 min-h-screen flex flex-col overflow-x-hidden">
+
+    <header class="bg-slate-800/80 backdrop-blur-md border-b border-slate-700/60 sticky top-0 z-50 px-4 py-3 sm:px-6">
+        <div class="max-w-7xl mx-auto flex flex-col sm:flex-row justify-between items-center gap-3">
+            <div class="flex items-center gap-3">
+                <div class="bg-blue-600 text-white p-2.5 rounded-xl shadow-lg shadow-blue-500/20 flex items-center justify-center">
+                    <i class="fa-solid fa-cube text-xl animate-pulse"></i>
+                </div>
+                <div>
+                    <h1 class="text-lg sm:text-xl font-bold text-white tracking-tight flex items-center gap-2">
+                        Explorador de Volumen 3D <span class="text-xs bg-blue-500/20 text-blue-400 font-semibold px-2 py-0.5 rounded-full border border-blue-500/30">Didáctico</span>
+                    </h1>
+                    <p class="text-xs text-slate-400">Prisma rectangular mediante recuento de bloques unitarios</p>
+                </div>
+            </div>
+            
+            <div class="flex items-center gap-2">
+                <button id="btn-guia" class="bg-slate-700/80 hover:bg-slate-700 text-slate-200 text-xs font-semibold px-3 py-2 rounded-lg border border-slate-600/50 transition flex items-center gap-1.5" onclick="mostrarGuia()">
+                    <i class="fa-solid fa-circle-info"></i> Guía Pedagógica
+                </button>
+                <button id="btn-reset-view" class="bg-slate-700/80 hover:bg-slate-700 text-slate-200 text-xs font-semibold px-3 py-2 rounded-lg border border-slate-600/50 transition flex items-center gap-1.5" onclick="resetearCamara()">
+                    <i class="fa-solid fa-arrows-to-eye"></i> Centrar Vista
+                </button>
+            </div>
+        </div>
+    </header>
+
+    <main class="flex-grow max-w-7xl w-full mx-auto px-4 py-4 sm:px-6 grid grid-cols-1 lg:grid-cols-12 gap-6 items-stretch">
+        
+        <!-- SECCIÓN IZQUIERDA: Visor 3D Interactivo (8 columnas en escritorio) -->
+        <section class="lg:col-span-8 flex flex-col gap-4 min-h-[450px] lg:min-h-[550px]">
+            <div class="relative bg-slate-950/80 border border-slate-800 rounded-2xl p-2 flex-grow flex flex-col shadow-inner">
+                <!-- Leyenda de manipulación de cámara integrada en el Canvas -->
+                <div class="absolute top-4 left-4 z-10 bg-slate-900/90 backdrop-blur-md border border-slate-700/50 px-3 py-2 rounded-xl text-xs text-slate-300 pointer-events-none flex items-center gap-2 shadow-md">
+                    <i class="fa-solid fa-arrows-spin text-blue-400 text-sm"></i>
+                    <span>Arrastra para rotar · Rueda para zoom</span>
+                </div>
+
+                <!-- Notificaciones flotantes dentro del visor (sustituye alertas) -->
+                <div id="notificacion-visor" class="absolute bottom-4 left-4 right-4 z-10 bg-blue-900/95 text-blue-200 border border-blue-500/30 px-4 py-3 rounded-xl text-xs flex justify-between items-center shadow-lg transform translate-y-2 opacity-0 transition-all duration-300 pointer-events-none">
+                    <span id="notificacion-texto" class="flex items-center gap-2">
+                        <i class="fa-solid fa-circle-exclamation text-blue-400"></i>
+                        <span>¡Explora los bloques internos separándolos!</span>
+                    </span>
+                    <button class="text-blue-400 hover:text-white pointer-events-auto" onclick="cerrarNotificacion()"><i class="fa-solid fa-xmark"></i></button>
+                </div>
+
+                <!-- Contenedor del Canvas de Three.js -->
+                <div id="canvas-container" class="w-full flex-grow relative overflow-hidden rounded-xl bg-gradient-to-b from-slate-950 to-slate-900 cursor-grab active:cursor-grabbing">
+                    <!-- El lienzo 3D se insertará aquí mediante JS -->
+                </div>
+
+                <!-- Indicador de dimensiones en tiempo real en los bordes del visor -->
+                <div class="absolute bottom-4 right-4 z-10 bg-slate-900/95 backdrop-blur-md border border-slate-700/50 px-3 py-2 rounded-xl text-xs flex items-center gap-3 shadow-md">
+                    <span class="flex items-center gap-1.5"><span class="w-2.5 h-2.5 rounded-full bg-red-500"></span>Largo: <strong id="lbl-largo-3d" class="text-white">5</strong></span>
+                    <span class="flex items-center gap-1.5"><span class="w-2.5 h-2.5 rounded-full bg-green-500"></span>Alto: <strong id="lbl-alto-3d" class="text-white">3</strong></span>
+                    <span class="flex items-center gap-1.5"><span class="w-2.5 h-2.5 rounded-full bg-blue-500"></span>Ancho: <strong id="lbl-ancho-3d" class="text-white">4</strong></span>
+                </div>
+            </div>
+        </section>
+
+        <section class="lg:col-span-4 flex flex-col gap-4">
+            
+            <!-- TARJETA 1: Modificar Dimensiones del Prisma -->
+            <div class="bg-slate-800/60 border border-slate-700/50 rounded-2xl p-5 shadow-sm flex flex-col gap-4">
+                <h2 class="text-sm font-bold text-white uppercase tracking-wider flex items-center gap-2">
+                    <i class="fa-solid fa-sliders text-blue-500"></i> Ajustar Dimensiones
+                </h2>
+                
+                <!-- Largo (Eje X) -->
+                <div class="flex flex-col gap-1.5">
+                    <div class="flex justify-between items-center text-xs">
+                        <span class="font-medium text-slate-300 flex items-center gap-1.5">
+                            <span class="w-2 h-2 rounded-full bg-red-500"></span> Largo (L)
+                        </span>
+                        <span class="text-white bg-slate-700 px-2.5 py-0.5 rounded-full font-bold text-[11px]" id="val-largo">5 bloques</span>
+                    </div>
+                    <div class="flex items-center gap-2">
+                        <button class="w-8 h-8 rounded-lg bg-slate-700 hover:bg-slate-600 text-white font-bold text-sm transition active:scale-95" onclick="ajustarDim('largo', -1)">-</button>
+                        <input type="range" id="range-largo" min="1" max="10" value="5" class="flex-grow h-2 bg-slate-950 rounded-lg appearance-none cursor-pointer">
+                        <button class="w-8 h-8 rounded-lg bg-slate-700 hover:bg-slate-600 text-white font-bold text-sm transition active:scale-95" onclick="ajustarDim('largo', 1)">+</button>
+                    </div>
+                </div>
+
+                <!-- Ancho (Eje Z) -->
+                <div class="flex flex-col gap-1.5">
+                    <div class="flex justify-between items-center text-xs">
+                        <span class="font-medium text-slate-300 flex items-center gap-1.5">
+                            <span class="w-2 h-2 rounded-full bg-blue-500"></span> Ancho (W)
+                        </span>
+                        <span class="text-white bg-slate-700 px-2.5 py-0.5 rounded-full font-bold text-[11px]" id="val-ancho">4 bloques</span>
+                    </div>
+                    <div class="flex items-center gap-2">
+                        <button class="w-8 h-8 rounded-lg bg-slate-700 hover:bg-slate-600 text-white font-bold text-sm transition active:scale-95" onclick="ajustarDim('ancho', -1)">-</button>
+                        <input type="range" id="range-ancho" min="1" max="10" value="4" class="flex-grow h-2 bg-slate-950 rounded-lg appearance-none cursor-pointer">
+                        <button class="w-8 h-8 rounded-lg bg-slate-700 hover:bg-slate-600 text-white font-bold text-sm transition active:scale-95" onclick="ajustarDim('ancho', 1)">+</button>
+                    </div>
+                </div>
+
+                <!-- Alto (Eje Y) -->
+                <div class="flex flex-col gap-1.5">
+                    <div class="flex justify-between items-center text-xs">
+                        <span class="font-medium text-slate-300 flex items-center gap-1.5">
+                            <span class="w-2 h-2 rounded-full bg-green-500"></span> Alto (H)
+                        </span>
+                        <span class="text-white bg-slate-700 px-2.5 py-0.5 rounded-full font-bold text-[11px]" id="val-alto">3 bloques</span>
+                    </div>
+                    <div class="flex items-center gap-2">
+                        <button class="w-8 h-8 rounded-lg bg-slate-700 hover:bg-slate-600 text-white font-bold text-sm transition active:scale-95" onclick="ajustarDim('alto', -1)">-</button>
+                        <input type="range" id="range-alto" min="1" max="10" value="3" class="flex-grow h-2 bg-slate-950 rounded-lg appearance-none cursor-pointer">
+                        <button class="w-8 h-8 rounded-lg bg-slate-700 hover:bg-slate-600 text-white font-bold text-sm transition active:scale-95" onclick="ajustarDim('alto', 1)">+</button>
+                    </div>
+                </div>
+            </div>
+
+            <div class="bg-slate-800/60 border border-slate-700/50 rounded-2xl p-5 shadow-sm flex flex-col gap-4">
+                <h2 class="text-sm font-bold text-white uppercase tracking-wider flex items-center gap-2">
+                    <i class="fa-solid fa-chalkboard-user text-emerald-500"></i> Herramientas de Conteo
+                </h2>
+
+                <!-- Control de Explosión/Separación de bloques -->
+                <div class="flex flex-col gap-1.5">
+                    <div class="flex justify-between items-center text-xs">
+                        <span class="font-medium text-slate-300 flex items-center gap-1">
+                            <i class="fa-solid fa-expand text-emerald-400"></i> Separación de bloques (Explosión)
+                        </span>
+                        <span class="text-emerald-400 font-bold" id="val-explosion">0.0x</span>
+                    </div>
+                    <input type="range" id="range-explosion" min="0" max="150" value="0" class="w-full h-2 bg-slate-950 rounded-lg appearance-none cursor-pointer">
+                    <p class="text-[10px] text-slate-400">Separa los bloques para ver y contar las unidades del interior del prisma.</p>
+                </div>
+
+                <!-- Esquemas de color educativos -->
+                <div class="flex flex-col gap-1.5 pt-1">
+                    <label class="text-xs font-medium text-slate-300">Esquema de Color:</label>
+                    <select id="select-color" class="bg-slate-900 border border-slate-700/80 rounded-xl px-3 py-2 text-xs text-slate-200 focus:outline-none focus:ring-2 focus:ring-blue-500 transition cursor-pointer">
+                        <option value="capas">Por capas (Perfecto para contar pisos)</option>
+                        <option value="ajedrezado">Ajedrezado (Diferenciar cada cubo)</option>
+                        <option value="monocromo">Monocromo clásico</option>
+                    </select>
+                </div>
+
+                <!-- Modo Rayos X / Transparencia -->
+                <div class="flex items-center justify-between pt-1">
+                    <div class="flex flex-col">
+                        <span class="text-xs font-medium text-slate-300">Modo Rayos X</span>
+                        <span class="text-[10px] text-slate-400">Ver a través de los bloques exteriores</span>
+                    </div>
+                    <label class="relative inline-flex items-center cursor-pointer">
+                        <input type="checkbox" id="check-xray" class="sr-only peer">
+                        <div class="w-9 h-5 bg-slate-700 peer-focus:outline-none rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:border-gray-300 after:border after:rounded-full after:h-4 after:w-4 after:transition-all peer-checked:bg-emerald-500"></div>
+                    </label>
+                </div>
+            </div>
+
+            <div class="bg-slate-800/60 border border-slate-700/50 rounded-2xl p-5 shadow-sm flex flex-col gap-3">
+                <div class="flex justify-between items-center">
+                    <h2 class="text-sm font-bold text-white uppercase tracking-wider flex items-center gap-2">
+                        <i class="fa-solid fa-hand-pointer text-amber-500"></i> ¡Toca y Cuenta!
+                    </h2>
+                    <span id="badge-interactivo" class="bg-amber-500/10 text-amber-400 border border-amber-500/20 text-[10px] font-bold px-2 py-0.5 rounded-full">Activo</span>
+                </div>
+                
+                <p class="text-xs text-slate-300 leading-relaxed">
+                    Haz clic en cualquier bloque en el visor 3D para "extraerlo" de la figura. Excelente para contar secuencialmente.
+                </p>
+
+                <!-- Panel de Estado del Juego de Conteo -->
+                <div class="bg-slate-900/60 rounded-xl p-3 border border-slate-800 flex justify-between items-center text-xs">
+                    <div>
+                        <span class="text-slate-400 block">Extraídos:</span>
+                        <strong id="contador-extraidos" class="text-amber-400 text-lg">0</strong> <span class="text-slate-500">bloques</span>
+                    </div>
+                    <button class="bg-amber-600/20 hover:bg-amber-600/30 text-amber-400 border border-amber-500/30 font-semibold px-3 py-1.5 rounded-lg transition text-[11px]" onclick="reiniciarConteoInteractivo()">
+                        <i class="fa-solid fa-rotate-left mr-1"></i> Reconstruir
+                    </button>
+                </div>
+            </div>
+
+        </section>
+    </main>
+
+    <section class="max-w-7xl w-full mx-auto px-4 pb-6 sm:px-6">
+        <div class="bg-gradient-to-r from-blue-900/40 to-indigo-900/40 border border-blue-800/50 rounded-2xl p-6 shadow-md">
+            <h2 class="text-xs font-bold text-blue-400 uppercase tracking-wider mb-3 flex items-center gap-2">
+                <i class="fa-solid fa-calculator"></i> Cálculo de Volumen en tiempo real
+            </h2>
+            
+            <div class="grid grid-cols-1 md:grid-cols-12 gap-6 items-center">
+                <!-- Fórmula didáctica -->
+                <div class="md:col-span-8 space-y-3">
+                    <div class="text-sm text-slate-300">
+                        La fórmula fundamental del volumen para un prisma rectangular es:
+                    </div>
+                    <div class="flex flex-wrap items-center gap-2 font-mono text-sm sm:text-lg">
+                        <span class="bg-slate-900 border border-slate-700 px-3 py-1 rounded-xl font-bold text-white shadow-sm">
+                            Volumen (V)
+                        </span>
+                        <span class="text-slate-400">=</span>
+                        <span class="bg-red-950/40 border border-red-800/30 px-3 py-1 rounded-xl text-red-300 font-semibold" title="Dimensión del eje X (Largo)">
+                            Largo (L)
+                        </span>
+                        <span class="text-slate-500">×</span>
+                        <span class="bg-blue-950/40 border border-blue-800/30 px-3 py-1 rounded-xl text-blue-300 font-semibold" title="Dimensión del eje Z (Ancho)">
+                            Ancho (W)
+                        </span>
+                        <span class="text-slate-500">×</span>
+                        <span class="bg-green-950/40 border border-green-800/30 px-3 py-1 rounded-xl text-green-300 font-semibold" title="Dimensión del eje Y (Alto)">
+                            Alto (H)
+                        </span>
+                    </div>
+
+                    <!-- Paso pedagógico de "capas" -->
+                    <div class="text-xs text-slate-400 flex flex-wrap items-center gap-1">
+                        <i class="fa-solid fa-layer-group text-slate-400"></i>
+                        <span>Equivale a calcular el área de la base </span>
+                        <span class="text-slate-300 font-semibold">(<span id="f-largo">5</span> × <span id="f-ancho">4</span> = <span id="f-base" class="text-blue-400">20</span> unidades en el suelo)</span>
+                        <span>y repetirlo por el número de pisos </span>
+                        <span class="text-slate-300 font-semibold">(multiplicado por <span id="f-alto">3</span> pisos de altura).</span>
+                    </div>
+                </div>
+
+                <!-- Resultado Destacado -->
+                <div class="md:col-span-4 bg-slate-900/80 border border-slate-700/60 rounded-2xl p-4 flex flex-col items-center justify-center text-center shadow-lg">
+                    <span class="text-xs text-slate-400 font-semibold uppercase tracking-wider">Volumen Total</span>
+                    <div class="text-3xl sm:text-4xl font-extrabold text-transparent bg-clip-text bg-gradient-to-r from-blue-400 to-teal-300 my-1 font-mono" id="res-volumen">
+                        60
+                    </div>
+                    <span class="text-[11px] text-slate-300 bg-slate-800 px-3 py-1 rounded-full border border-slate-700/60 flex items-center gap-1">
+                        <i class="fa-solid fa-cubes text-blue-400"></i> Cubitos Unidad (u³)
+                    </span>
+                </div>
+            </div>
+        </div>
+    </section>
+
+    <footer class="bg-slate-950 border-t border-slate-800/80 px-4 py-6 mt-auto">
+        <div class="max-w-7xl mx-auto flex flex-col md:flex-row justify-between items-center gap-4 text-xs text-slate-400">
+            <!-- Sección de autoría interactiva (contenteditable) -->
+            <div class="flex items-center gap-2">
+                <span class="flex items-center gap-1"><i class="fa-solid fa-pen-nib text-blue-500"></i> Creado por:</span>
+                <span id="autor-firma" class="font-bold text-slate-200 bg-slate-900 border border-slate-800 hover:border-blue-500/60 px-3 py-1.5 rounded-lg transition cursor-pointer" contenteditable="true" title="¡Haz clic aquí si deseas modificar la firma del autor para el aula!">Pedro Manuel García Vilar</span>
+            </div>
+
+            <!-- Información detallada de la licencia CC BY-NC -->
+            <div class="flex items-center gap-3 bg-slate-900/60 border border-slate-800 px-4 py-2 rounded-xl" title="Licencia Creative Commons Atribución-NoComercial 4.0 Internacional">
+                <div class="flex gap-1 text-slate-300 text-sm">
+                    <i class="fa-brands fa-creative-commons"></i>
+                    <i class="fa-brands fa-creative-commons-by"></i>
+                    <i class="fa-brands fa-creative-commons-nc"></i>
+                </div>
+                <div class="text-[10px] leading-snug">
+                    <span class="block text-slate-300 font-semibold">Licencia CC BY-NC 4.0</span>
+                    <span>Permitido compartir y adaptar libremente. Prohibido uso comercial.</span>
+                </div>
+            </div>
+        </div>
+    </footer>
+
+    <div id="modal-guia" class="fixed inset-0 bg-slate-950/80 backdrop-blur-sm z-[100] flex items-center justify-center p-4 hidden">
+        <div class="bg-slate-900 border border-slate-800 rounded-2xl w-full max-w-2xl overflow-hidden shadow-2xl animate-in fade-in zoom-in-95 duration-200">
+            <div class="bg-gradient-to-r from-blue-900 to-indigo-900 px-6 py-4 flex justify-between items-center border-b border-slate-700">
+                <h3 class="font-bold text-white flex items-center gap-2 text-base">
+                    <i class="fa-solid fa-circle-question"></i> Guía Pedagógica para el Aula
+                </h3>
+                <button class="text-slate-300 hover:text-white" onclick="cerrarGuia()"><i class="fa-solid fa-xmark text-lg"></i></button>
+            </div>
+            
+            <div class="p-6 space-y-4 text-xs sm:text-sm text-slate-300 max-h-[70vh] overflow-y-auto leading-relaxed">
+                <p>
+                    Este simulador interactivo está diseñado para facilitar la transición cognitiva desde el conteo de objetos individuales hacia la abstracción del volumen espacial.
+                </p>
+
+                <h4 class="font-bold text-white text-xs uppercase tracking-wider text-blue-400 mt-2">Sugerencias de actividades en clase:</h4>
+                <ol class="list-decimal pl-5 space-y-2">
+                    <li>
+                        <strong>Actividad 1: El volumen oculto.</strong> Configura el prisma en 4×3×3. Pregunta a tu alumnado cuántos cubos hay en total. A continuación, aumenta el control de <strong>"Separación de bloques"</strong>. Comentad juntos cómo los cubos de la "capa interna" se hacen visibles únicamente al fragmentar la estructura.
+                    </li>
+                    <li>
+                        <strong>Actividad 2: Construyendo por capas.</strong> Cambia el esquema de color a <em>"Por capas (Perfecto para contar pisos)"</em>. Haz que cuenten cuántos cubos tiene la primera capa (la base del suelo). Luego, multiplícalo por la altura del prisma para consolidar la idea de <span class="text-white font-mono">Área de la base × Altura</span>.
+                    </li>
+                    <li>
+                        <strong>Actividad 3: Extracción lúdica.</strong> Pide a un alumno que acceda al visor e intente "desarmar" el prisma haciendo clic en los bloques uno a uno en orden. Deberán predecir cuántos bloques quedan de pie tras vaciar los bordes exteriores.
+                    </li>
+                    <li>
+                        <strong>Actividad 4: Rayos X.</strong> Activa el interruptor de <em>Rayos X</em> para observar la estructura interna del prisma tridimensional sin necesidad de desarmarla, perfecto para debatir el volumen físico.
+                    </li>
+                </ol>
+
+                <p class="text-xs text-slate-400 border-t border-slate-800 pt-3">
+                    Diseñado en colaboración con docentes de matemáticas. Puedes modificar la firma de autoría en el pie de página de la aplicación para adaptarla a tu centro escolar o grupo de alumnos.
+                </p>
+            </div>
+
+            <div class="bg-slate-950 px-6 py-3 flex justify-end border-t border-slate-800">
+                <button class="bg-blue-600 hover:bg-blue-500 text-white text-xs font-semibold px-4 py-2 rounded-lg transition" onclick="cerrarGuia()">
+                    ¡Entendido, a explorar!
+                </button>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        // ... existing variables ...
+        let scene, camera, renderer, controls;
+        let blocksGroup; // Grupo que contendrá los meshes de los bloques del prisma
+        let blockMeshes = []; // Arreglo para rastrear individualmente cada cubo
+        let raycaster, mouse;
+        
+        // Parámetros por defecto para el prisma rectangular
+        let largo = 5;      // Eje X
+        let alto = 3;       // Eje Y
+        let ancho = 4;      // Eje Z
+        let explosion = 0;  // Separación adicional aplicada entre bloques (0 a 1.5)
+        let colorEsquema = "capas"; // Capas, Ajedrezado, Monocromo
+        let xrayActivo = false;
+        let bloquesExtraidosCount = 0;
+
+        // Satisfactorio efecto de sonido "pop" generado con Web Audio API (seguro, sin URLs externas)
+        function reproducirSonidoPop() {
+            try {
+                const audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+                const osc = audioCtx.createOscillator();
+                const gain = audioCtx.createGain();
+                
+                osc.connect(gain);
+                gain.connect(audioCtx.destination);
+                
+                osc.type = 'sine';
+                // Frecuencia que escala rápido hacia abajo (efecto de pop suave)
+                osc.frequency.setValueAtTime(150, audioCtx.currentTime);
+                osc.frequency.exponentialRampToValueAtTime(80, audioCtx.currentTime + 0.15);
+                
+                gain.gain.setValueAtTime(0.3, audioCtx.currentTime);
+                gain.gain.exponentialRampToValueAtTime(0.01, audioCtx.currentTime + 0.15);
+                
+                osc.start();
+                osc.stop(audioCtx.currentTime + 0.15);
+            } catch(e) {
+                // Silencioso en caso de restricciones de políticas de reproducción del navegador
+            }
+        }
+
+        function init() {
+            const container = document.getElementById('canvas-container');
+            const width = container.clientWidth;
+            const height = container.clientHeight || 450;
+
+            // Escena con niebla sutil de fondo para mejorar profundidad
+            scene = new THREE.Scene();
+            scene.background = new THREE.Color(0x0f172a); // Fondo Slate-900 oscuro
+            scene.fog = new THREE.FogExp2(0x0f172a, 0.025);
+
+            // Cámara en perspectiva óptima
+            camera = new THREE.PerspectiveCamera(45, width / height, 0.1, 100);
+            camera.position.set(8, 7, 10);
+
+            // Renderizador WebGL con antialiasing de bordes
+            renderer = new THREE.WebGLRenderer({ antialias: true });
+            renderer.setSize(width, height);
+            renderer.setPixelRatio(window.devicePixelRatio);
+            renderer.shadowMap.enabled = true;
+            renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+            container.appendChild(renderer.domElement);
+
+            // Controles orbitales de la cámara
+            controls = new THREE.OrbitControls(camera, renderer.domElement);
+            controls.enableDamping = true;
+            controls.dampingFactor = 0.05;
+            controls.maxPolarAngle = Math.PI / 1.9; // Impedir que miren debajo del suelo plano
+            controls.minDistance = 3;
+            controls.maxDistance = 35;
+
+            // Luces pedagógicas optimizadas para apreciar bordes y caras 3D
+            const ambientLight = new THREE.AmbientLight(0xffffff, 0.55);
+            scene.add(ambientLight);
+
+            const dirLight = new THREE.DirectionalLight(0xffffff, 0.65);
+            dirLight.position.set(12, 18, 10);
+            dirLight.castShadow = true;
+            dirLight.shadow.mapSize.width = 1024;
+            dirLight.shadow.mapSize.height = 1024;
+            scene.add(dirLight);
+
+            // Luz suave secundaria de rebote
+            const hemiLight = new THREE.HemisphereLight(0xffffff, 0x444444, 0.35);
+            hemiLight.position.set(0, 20, 0);
+            scene.add(hemiLight);
+
+            // Suelo de rejilla escolar de referencia didáctica
+            const gridHelper = new THREE.GridHelper(26, 26, 0x334155, 0x1e293b);
+            gridHelper.position.y = -0.51;
+            scene.add(gridHelper);
+
+            // Grupo contenedor de bloques
+            blocksGroup = new THREE.Group();
+            scene.add(blocksGroup);
+
+            // Configurar raycaster para clics del mouse (interacción directa)
+            raycaster = new THREE.Raycaster();
+            mouse = new THREE.Vector2();
+
+            // Eventos interactivos
+            container.addEventListener('pointerdown', onDocumentPointerDown, false);
+            window.addEventListener('resize', onWindowResize, false);
+
+            // Generar prisma inicial
+            reconstruirPrisma();
+            animar();
+
+            // Mostrar sugerencia pedagógica inicial
+            setTimeout(() => {
+                mostrarNotificacion("💡 ¡Sugerencia: Prueba a cambiar la escala del control 'Separación' para desarmar los cubos!");
+            }, 3000);
+        }
+
+        function reconstruirPrisma() {
+            // Limpiar bloques existentes
+            while(blocksGroup.children.length > 0) { 
+                const obj = blocksGroup.children[0];
+                blocksGroup.remove(obj); 
+            }
+            blockMeshes = [];
+
+            // Paletas de color optimizadas y pedagógicas (Pasteles intensos para contrastar)
+            const coloresCapas = [
+                0xef4444, // Piso 1: Rojo
+                0x10b981, // Piso 2: Esmeralda
+                0x3b82f6, // Piso 3: Azul
+                0xf59e0b, // Piso 4: Ámbar
+                0x8b5cf6, // Piso 5: Violeta
+                0xec4899, // Piso 6: Rosa
+                0x14b8a6, // Piso 7: Teal
+                0xf97316, // Piso 8: Naranja
+                0x06b6d4, // Piso 9: Cyan
+                0x84cc16  // Piso 10: Lima
+            ];
+
+            const coloresAjedrezado = [0xf43f5e, 0x0ea5e9]; // Contraste rosa y azul brillante
+            const colorMonocromo = 0x6366f1; // Índigo premium
+
+            // Dimensiones físicas de la caja unitaria
+            const geom = new THREE.BoxGeometry(0.95, 0.95, 0.95);
+
+            // Generación de la cuadrícula tridimensional
+            for (let x = 0; x < largo; x++) {
+                for (let y = 0; y < alto; y++) {
+                    for (let z = 0; z < ancho; z++) {
+                        
+                        // Determinar el color correspondiente al bloque según modo pedagógico
+                        let colorFinal;
+                        if (colorEsquema === "capas") {
+                            colorFinal = coloresCapas[y % coloresCapas.length];
+                        } else if (colorEsquema === "ajedrezado") {
+                            colorFinal = coloresAjedrezado[(x + y + z) % 2];
+                        } else {
+                            colorFinal = colorMonocromo;
+                        }
+
+                        // Crear el material del bloque adaptando el modo rayos X
+                        const mat = new THREE.MeshStandardMaterial({
+                            color: colorFinal,
+                            roughness: 0.2,
+                            metalness: 0.1,
+                            transparent: true,
+                            opacity: xrayActivo ? 0.35 : 1.0,
+                            depthWrite: !xrayActivo // Mejorar el renderizado con transparencias
+                        });
+
+                        const mesh = new THREE.Mesh(geom, mat);
+                        mesh.castShadow = !xrayActivo;
+                        mesh.receiveShadow = !xrayActivo;
+
+                        // Guardar información didáctica de la matriz dentro del objeto Mesh
+                        mesh.userData = {
+                            gridX: x,
+                            gridY: y,
+                            gridZ: z,
+                            originalX: x - (largo - 1) / 2,
+                            originalY: y - (alto - 1) / 2 + (alto - 1) * 0.05, // Elevar levemente del plano
+                            originalZ: z - (ancho - 1) / 2,
+                            activo: true
+                        };
+
+                        // Posicionar inicialmente el bloque
+                        actualizarPosicionBloque(mesh);
+
+                        // Crear líneas de contorno en color negro para que se diferencie cada unidad perfectamente
+                        const edges = new THREE.EdgesGeometry(geom);
+                        const lineMat = new THREE.LineBasicMaterial({ 
+                            color: 0x0f172a, 
+                            linewidth: 2,
+                            transparent: true,
+                            opacity: xrayActivo ? 0.2 : 0.85 
+                        });
+                        const line = new THREE.LineSegments(edges, lineMat);
+                        mesh.add(line); // Añadir el contorno directamente al cubo
+
+                        blocksGroup.add(mesh);
+                        blockMeshes.push(mesh);
+                    }
+                }
+            }
+
+            actualizarFormulasYEstadisticas();
+        }
+
+        function actualizarPosicionBloque(mesh) {
+            const ud = mesh.userData;
+            if (!ud.activo) return;
+
+            // Se calcula el desplazamiento desde el centro del prisma
+            const offsetX = ud.gridX - (largo - 1) / 2;
+            const offsetY = ud.gridY - (alto - 1) / 2;
+            const offsetZ = ud.gridZ - (ancho - 1) / 2;
+
+            // La explosión aleja cada cubo multiplicando su posición relativa respecto al centro geométrico
+            mesh.position.x = ud.originalX + offsetX * explosion;
+            mesh.position.y = ud.originalY + offsetY * explosion + (alto / 2) * 0.1; // Ajuste sobre el suelo
+            mesh.position.z = ud.originalZ + offsetZ * explosion;
+        }
+
+        function aplicarExplosion() {
+            blockMeshes.forEach(mesh => {
+                actualizarPosicionBloque(mesh);
+            });
+        }
+
+        function onDocumentPointerDown(event) {
+            // Solo registrar toques directos si no se está rotando la cámara con el ratón
+            const container = document.getElementById('canvas-container');
+            const rect = renderer.domElement.getBoundingClientRect();
+            
+            // Convertir coordenadas del ratón a espacio normalizado de visualización (-1 a +1)
+            mouse.x = ((event.clientX - rect.left) / rect.width) * 2 - 1;
+            mouse.y = -((event.clientY - rect.top) / rect.height) * 2 + 1;
+
+            raycaster.setFromCamera(mouse, camera);
+            
+            // Comprobar colisiones solo con los bloques
+            const intersects = raycaster.intersectObjects(blockMeshes);
+
+            if (intersects.length > 0) {
+                // Seleccionar el bloque más cercano intersecado
+                const bloqueClicado = intersects[0].object;
+                
+                if (bloqueClicado.visible && bloqueClicado.userData.activo) {
+                    reproducirSonidoPop();
+                    
+                    // Efecto visual: Desaparecer bloque
+                    bloqueClicado.visible = false;
+                    bloqueClicado.userData.activo = false;
+                    
+                    bloquesExtraidosCount++;
+                    document.getElementById('contador-extraidos').innerText = bloquesExtraidosCount;
+                    
+                    // Notificar al estudiante el progreso de conteo
+                    const total = largo * ancho * alto;
+                    const restantes = total - bloquesExtraidosCount;
+                    mostrarNotificacion(`📝 Bloque contado. Extraídos: ${bloquesExtraidosCount} · Quedan: ${restantes} de ${total}`);
+                }
+            }
+        }
+
+        function actualizarFormulasYEstadisticas() {
+            const volumen = largo * ancho * alto;
+            
+            // Actualizar etiquetas en interfaz lateral
+            document.getElementById('val-largo').innerText = `${largo} ${largo === 1 ? 'bloque' : 'bloques'}`;
+            document.getElementById('val-ancho').innerText = `${ancho} ${ancho === 1 ? 'bloque' : 'bloques'}`;
+            document.getElementById('val-alto').innerText = `${alto} ${alto === 1 ? 'bloque' : 'bloques'}`;
+            
+            // Actualizar etiquetas flotantes del visor 3D
+            document.getElementById('lbl-largo-3d').innerText = largo;
+            document.getElementById('lbl-ancho-3d').innerText = ancho;
+            document.getElementById('lbl-alto-3d').innerText = alto;
+
+            // Desglose matemático paso a paso en panel inferior
+            document.getElementById('f-largo').innerText = largo;
+            document.getElementById('f-ancho').innerText = ancho;
+            document.getElementById('f-alto').innerText = alto;
+            document.getElementById('f-base').innerText = largo * ancho;
+            
+            // Resultado en grande
+            document.getElementById('res-volumen').innerText = volumen;
+        }
+
+        function animar() {
+            requestAnimationFrame(animar);
+            controls.update();
+            renderer.render(scene, camera);
+        }
+
+        function onWindowResize() {
+            const container = document.getElementById('canvas-container');
+            const width = container.clientWidth;
+            const height = container.clientHeight || 450;
+
+            camera.aspect = width / height;
+            camera.updateProjectionMatrix();
+            renderer.setSize(width, height);
+        }
+
+        function ajustarDim(dimension, cambio) {
+            const range = document.getElementById(`range-${dimension}`);
+            let val = parseInt(range.value) + cambio;
+            
+            // Ajustar límites de seguridad didáctica
+            if(val < 1) val = 1;
+            if(val > 10) val = 10;
+            
+            range.value = val;
+            
+            if(dimension === 'largo') largo = val;
+            if(dimension === 'ancho') ancho = val;
+            if(dimension === 'alto') alto = val;
+            
+            reiniciarConteoInteractivo(); // Al redimensionar, se reconstruye el conteo interactivo automáticamente
+        }
+
+        // Vincular eventos de los sliders HTML directamente con Three.js
+        document.getElementById('range-largo').addEventListener('input', (e) => {
+            largo = parseInt(e.target.value);
+            reiniciarConteoInteractivo();
+        });
+        document.getElementById('range-ancho').addEventListener('input', (e) => {
+            ancho = parseInt(e.target.value);
+            reiniciarConteoInteractivo();
+        });
+        document.getElementById('range-alto').addEventListener('input', (e) => {
+            alto = parseInt(e.target.value);
+            reiniciarConteoInteractivo();
+        });
+
+        document.getElementById('range-explosion').addEventListener('input', (e) => {
+            // Mapea el rango de 0-150 a una escala de separación real en 3D
+            explosion = parseFloat(e.target.value) / 300;
+            document.getElementById('val-explosion').innerText = (parseFloat(e.target.value) / 100).toFixed(2) + 'x';
+            aplicarExplosion();
+        });
+
+        document.getElementById('select-color').addEventListener('change', (e) => {
+            colorEsquema = e.target.value;
+            reconstruirPrisma();
+        });
+
+        document.getElementById('check-xray').addEventListener('change', (e) => {
+            xrayActivo = e.target.checked;
+            reconstruirPrisma();
+        });
+
+        function reiniciarConteoInteractivo() {
+            bloquesExtraidosCount = 0;
+            document.getElementById('contador-extraidos').innerText = '0';
+            reconstruirPrisma();
+            aplicarExplosion();
+        }
+
+        function resetearCamara() {
+            controls.reset();
+            camera.position.set(8, 7, 10);
+            mostrarNotificacion("📷 Vista de cámara restablecida.");
+        }
+
+        function mostrarNotificacion(texto) {
+            const banner = document.getElementById('notificacion-visor');
+            document.getElementById('notificacion-texto').innerText = texto;
+            banner.classList.remove('opacity-0', 'translate-y-2', 'pointer-events-none');
+            banner.classList.add('opacity-100', 'translate-y-0');
+            
+            // Autocerrar a los 5 segundos
+            clearTimeout(window.notiTimeout);
+            window.notiTimeout = setTimeout(cerrarNotificacion, 5000);
+        }
+
+        function cerrarNotificacion() {
+            const banner = document.getElementById('notificacion-visor');
+            banner.classList.add('opacity-0', 'translate-y-2', 'pointer-events-none');
+            banner.classList.remove('opacity-100', 'translate-y-0');
+        }
+
+        function mostrarGuia() {
+            document.getElementById('modal-guia').classList.remove('hidden');
+        }
+
+        function cerrarGuia() {
+            document.getElementById('modal-guia').classList.add('hidden');
+        }
+
+        // Ejecutar inicialización de la app al cargar la ventana
+        window.onload = function() {
+            init();
+        };
+    </script>
+</body>
+</html>
